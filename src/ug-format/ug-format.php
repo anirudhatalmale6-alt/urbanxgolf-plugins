@@ -2,7 +2,7 @@
 /**
  * Plugin Name: urbanXgolf — Layout (Bildformat 3:2, Copyright)
  * Description: Einheitliches Fotoformat 3:2 (Parcours-Kacheln, Bilderraster "Über uns", CSS-Klasse ug-32) und der Copyright-Hinweis unter dem Logo: zweizeilig, klein, linksbündig, auf einer Höhe mit der Signatur. Dazu: lesbares Handy-Menü und saubere Adresszeile im Footer.
- * Version:     1.10.0
+ * Version:     1.11.0
  * Author:      Anirudha Talmale
  *
  * The client wants every photograph on the site in one format, 3:2. Most already
@@ -345,6 +345,25 @@ function ug_format_raster_css() {
 	$css = '
 #page > .elementor .elementor-element-ugr0007 { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
 
+/* "Konzept" (1.11): his new text "Da wir von Urban Golf …" under the blue
+   field "Sie zahlen nur bei Erfolg" did not appear on the site. It had landed
+   in the section that holds the switched-off quotes, and the theme hides such
+   a section entirely once its panel is switched off — a rule of mine from
+   October, written to close a gap, which now swallowed his text with it.
+   A section is hidden only when nothing visible is left in it. */
+#page > .elementor > .e-con:has(> .ug-inactive):has(> .elementor-element:not(.ug-inactive)) {
+	display: var(--display, flex) !important;
+}
+/* …and the text lines up with the heading in the blue field above it: same
+   inner padding and the same 1200 px content width. Measured on his page at
+   14 widths from 360 to 2560 px, 0 px off at both edges. */
+#page > .elementor .elementor-element-5a0c269 {
+	box-sizing: border-box; width: 100%; max-width: 1312px;
+	margin-left: auto; margin-right: auto; padding-left: 56px; padding-right: 56px;
+}
+@media (max-width: 1024px) { #page > .elementor .elementor-element-5a0c269 { padding-left: 32px; padding-right: 32px; } }
+@media (max-width: 767px)  { #page > .elementor .elementor-element-5a0c269 { padding-left: 22px; padding-right: 22px; } }
+
 /* "Spielen" (1.10): the footnote "* Clubhaus = …" at the top of the map card.
    On a tablet the card keeps its 104 px corners but its padding shrinks to
    7 px at the top and 32 px at the side — the first line then lies inside the
@@ -525,3 +544,92 @@ JS;
 }
 // After the theme has enqueued the enlarging script, so its handle exists.
 add_action( 'wp_enqueue_scripts', 'ug_format_bildreihen_gross', 100 );
+
+
+/* -------------------------------------------------------------------------
+ * Being found under "urbanxgolf" (1.11)
+ *
+ * Searched as one word, "urbanxgolf" returned general urban-golf pages and not
+ * this site, although the site is indexed. Read as a search engine reads it,
+ * the site barely says that word: the title and the site name are "Urban X
+ * Golf" (three words), the main heading carries no name, and both logos had an
+ * empty alt text. The query is corrected to "urban golf", and there older
+ * sites win.
+ *
+ * Three things here, all of them the name and nothing else:
+ *   - the logo in header and footer is called "urbanXgolf" (alt text);
+ *   - structured data naming the website "urbanXgolf", with "Urban X Golf" as
+ *     the other spelling — what Google uses for the site name in results;
+ *   - a field under Einstellungen > Allgemein for the Google Search Console
+ *     code, so he can connect the site himself without a file being edited.
+ * ---------------------------------------------------------------------- */
+define( 'UG_MARKE', 'urbanXgolf' );
+
+/**
+ * The logo image widget, header and footer: alt text if it has none.
+ *
+ * By its own content (the logo file name), as everything else here — Elementor
+ * caches widget output, so nothing may depend on another widget.
+ */
+function ug_format_logo_alt( $content, $widget ) {
+	if ( ! is_object( $widget ) || ! method_exists( $widget, 'get_name' ) || $widget->get_name() !== 'image' ) {
+		return $content;
+	}
+	if ( stripos( $content, 'logo' ) === false ) {
+		return $content;
+	}
+	return preg_replace( '~(<img\b[^>]*?\balt=)""~i', '$1"' . esc_attr( UG_MARKE ) . '"', $content );
+}
+add_filter( 'elementor/widget/render_content', 'ug_format_logo_alt', 20, 2 );
+
+function ug_format_website_daten() {
+	if ( is_admin() || ! is_front_page() ) {
+		return;
+	}
+	$daten = [
+		'@context'      => 'https://schema.org',
+		'@type'         => 'WebSite',
+		'name'          => UG_MARKE,
+		'alternateName' => [ 'Urban X Golf', 'urbanxgolf' ],
+		'url'           => home_url( '/' ),
+		'inLanguage'    => 'de-DE',
+	];
+	echo "\n" . '<script type="application/ld+json">'
+		. wp_json_encode( $daten, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE )
+		. '</script>' . "\n";
+}
+add_action( 'wp_head', 'ug_format_website_daten', 4 );
+
+/* The Search Console code: pasted by him, printed as the meta tag Google asks for. */
+function ug_format_gsc_einstellung() {
+	register_setting( 'general', 'ug_gsc_code', [
+		'type'              => 'string',
+		'default'           => '',
+		'sanitize_callback' => function ( $v ) {
+			$v = trim( (string) $v );
+			// Accept either the bare code or the whole tag Google shows.
+			if ( preg_match( '~content="([^"]+)"~', $v, $m ) ) {
+				$v = $m[1];
+			}
+			return preg_replace( '~[^A-Za-z0-9_\-]~', '', $v );
+		},
+	] );
+	add_settings_field( 'ug_gsc_code', 'Google Search Console', function () {
+		printf(
+			'<input type="text" class="regular-text" name="ug_gsc_code" value="%s" placeholder="Code oder ganzes &lt;meta&gt;-Tag einfügen">'
+			. '<p class="description">Bestätigungscode aus der Google Search Console (Methode „HTML-Tag“). '
+			. 'Einfügen, speichern, dann in der Search Console auf „Bestätigen“ klicken.</p>',
+			esc_attr( get_option( 'ug_gsc_code', '' ) )
+		);
+	}, 'general' );
+}
+add_action( 'admin_init', 'ug_format_gsc_einstellung' );
+
+function ug_format_gsc_meta() {
+	$code = (string) get_option( 'ug_gsc_code', '' );
+	if ( $code === '' || ! is_front_page() ) {
+		return;
+	}
+	printf( '<meta name="google-site-verification" content="%s">' . "\n", esc_attr( $code ) );
+}
+add_action( 'wp_head', 'ug_format_gsc_meta', 1 );
