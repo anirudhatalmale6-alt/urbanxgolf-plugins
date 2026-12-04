@@ -2,7 +2,7 @@
 /**
  * Plugin Name: urbanXgolf — Layout (Bildformat 3:2, Copyright)
  * Description: Einheitliches Fotoformat 3:2 (Parcours-Kacheln, Bilderraster "Über uns", CSS-Klasse ug-32) und der Copyright-Hinweis unter dem Logo: zweizeilig, klein, linksbündig, auf einer Höhe mit der Signatur. Dazu: lesbares Handy-Menü und saubere Adresszeile im Footer.
- * Version:     1.11.0
+ * Version:     1.12.0
  * Author:      Anirudha Talmale
  *
  * The client wants every photograph on the site in one format, 3:2. Most already
@@ -633,3 +633,58 @@ function ug_format_gsc_meta() {
 	printf( '<meta name="google-site-verification" content="%s">' . "\n", esc_attr( $code ) );
 }
 add_action( 'wp_head', 'ug_format_gsc_meta', 1 );
+
+
+/* -------------------------------------------------------------------------
+ * Switched-off areas are visible — and marked — in the Elementor editor (1.12)
+ *
+ * He placed an important text into a section whose panel was switched off,
+ * and in the editor nothing told him: the switched-off panel was simply not
+ * drawn, so the section looked like any other. His words: "Das wird schwierig,
+ * wenn ich nicht erkennen kann, dass ein Bereich ausgeblendet ist."
+ *
+ * Only inside the editor's preview (?elementor-preview, body class
+ * elementor-editor-active): every element carrying ug-inactive is drawn with a
+ * red dashed frame and a red label saying it does not appear on the site.
+ * Visitors never receive this CSS; on the website such areas stay hidden
+ * exactly as before. (First try also faded the area — the label faded with it,
+ * opacity reaches ::after, so the fade went.)
+ *
+ * ::after for the label, not ::before — Elementor uses ::before on containers
+ * for background overlays. 56px from the right: the rounded white panels clip
+ * their corners, and at 10px the label lost its last words.
+ * ---------------------------------------------------------------------- */
+function ug_format_editor_markierung() {
+	if ( is_admin() || ! isset( $_GET['elementor-preview'] ) ) {
+		return;
+	}
+	$css = '
+body.elementor-editor-active .ug-inactive,
+body.elementor-editor-active .ug-open.ug-inactive,
+body.elementor-editor-active .elementor > .e-con:has(> .ug-inactive) {
+	display: var(--display, flex) !important;
+}
+body.elementor-editor-active .ug-inactive {
+	position: relative;
+	outline: 3px dashed #d63638;
+	outline-offset: -3px;
+}
+body.elementor-editor-active .ug-inactive::after {
+	content: "AUSGEBLENDET \2013  erscheint nicht auf der Website";
+	position: absolute;
+	top: 16px;
+	right: 56px;
+	z-index: 60;
+	padding: 4px 12px;
+	border-radius: 4px;
+	background: #d63638;
+	color: #fff;
+	font: 600 12px/1.5 system-ui, sans-serif;
+	letter-spacing: .02em;
+	pointer-events: none;
+}';
+	wp_register_style( 'ug-format-editor', false, [], '1.12.0' );
+	wp_enqueue_style( 'ug-format-editor' );
+	wp_add_inline_style( 'ug-format-editor', $css );
+}
+add_action( 'wp_enqueue_scripts', 'ug_format_editor_markierung', 99 );
